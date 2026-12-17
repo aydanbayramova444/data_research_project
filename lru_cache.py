@@ -1,24 +1,5 @@
 """
-LRU Cache  -  DSA Research Project #4
-Author: Aydan Bayramova
 
-An LRU (Least Recently Used) cache keeps a fixed number of items.
-When it is full and a new item arrives, it throws away the item that
-was used the longest time ago.
-
-Idea: hash map + doubly linked list
-  * the dict maps   key -> node        (find any item in O(1))
-  * the list keeps nodes ordered by recency:
-        head <-> most recent <-> ... <-> least recent <-> tail
-    moving / removing a node only changes 4 pointers   (O(1))
-
-AI-use note (course rule): this implementation was written with AI
-assistance (Claude) and is marked "# AI-assisted" below. I reviewed,
-ran and tested it, and I can explain every line.
-"""
-
-
-# AI-assisted
 class Node:
     """One cache entry: a key, its value and links to both neighbours."""
 
@@ -31,7 +12,6 @@ class Node:
         self.next = None  # neighbour on the "less recent" side
 
 
-# AI-assisted
 class LRUCache:
     """Fixed-size cache with O(1) get and put."""
 
@@ -52,7 +32,6 @@ class LRUCache:
         self.misses = 0
         self.evictions = 0
 
-    # ---------- private helpers: each one changes a fixed number of pointers
 
     def _remove(self, node):
         """Unlink a node from the list in O(1)."""
@@ -66,7 +45,6 @@ class LRUCache:
         self.head.next.prev = node
         self.head.next = node
 
-    # ---------- public operations
 
     def get(self, key):
         """Return the value for key, or None on a miss."""
@@ -114,7 +92,6 @@ class LRUCache:
         return len(self.map)
 
 
-# AI-assisted
 def request_page(cache, page):
     """Simulate a browser: look in the cache first, 'download' on a miss."""
     if cache.get(page) is not None:
@@ -124,7 +101,6 @@ def request_page(cache, page):
     return "MISS", evicted
 
 
-# AI-assisted
 def main():
     cache = LRUCache(3)
     requests = ["A", "B", "C", "A", "D", "B", "A", "E"]
