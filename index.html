@@ -1,5 +1,477 @@
 
-<script type="text/plain" id="pySource">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LRU Cache — Aydan Bayramova · DSA Research Project</title>
+  <meta name="description" content="An interactive presentation on the LRU cache: a hash map plus a doubly linked list for O(1) get and put.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+<div class="deck" id="deck">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      LRU Cache <span class="muted" style="font-weight:400">· Aydan Bayramova</span>
+    </div>
+    <div class="section-name" id="sectionName">Cover</div>
+  </header>
+
+  <main class="stage" id="stage">
+
+    <!-- 1. TITLE -->
+    <section class="slide title-slide" data-title="Cover">
+      <div class="inner">
+        <div>
+          <div class="kicker">DSA Research Project · Topic 4</div>
+          <h1>LRU<em>Cache</em></h1>
+          <div class="title-rule"></div>
+          <p class="subtitle">How a <strong>hash map</strong> and a <strong>doubly linked list</strong> work together to remember what you used recently, with O(1) <code>get</code> and <code>put</code>.</p>
+          <div class="meta">
+            <div><span>Student</span><strong>Aydan Bayramova</strong></div>
+            <div><span>Course</span><strong>Data Structures &amp; Algorithms</strong></div>
+            <div><span>Navigate</span><strong>Next / Previous buttons below</strong></div>
+          </div>
+        </div>
+        <div class="hero-demo" aria-label="Animated example of a 4-slot LRU cache">
+          <div class="label-row"><span>Live cache · capacity 4</span><span id="heroCount">request 0</span></div>
+          <div class="hero-req" id="heroReq">Starting…</div>
+          <div class="hero-slots" id="heroSlots"></div>
+          <div class="hero-legend"><span>← most recent</span><span>least recent →</span></div>
+          <div class="hero-evict" id="heroEvict"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. THE PROBLEM -->
+    <section class="slide" data-title="1 · The problem">
+      <div class="inner">
+        <div class="kicker">01 — The problem</div>
+        <h2>Fast memory is small. <em>What do we throw away?</em></h2>
+        <p class="lead">A <strong>cache</strong> is a small, fast store that keeps copies of data that is slow to get. It cannot hold everything, so when it is full and something new arrives, it must choose one item to <strong>evict</strong>. LRU's answer: throw away the item that was <em>used least recently</em>.</p>
+
+        <div class="story">
+          <div class="desk">
+            <h3>Everyday example: the study desk</h3>
+            <p class="muted" style="margin:0">Your desk fits only <strong>4 books</strong>. The rest live on a shelf across the room (slow to fetch). You need a fifth book. Which one goes back to the shelf?</p>
+            <div class="desk-row" aria-hidden="true">
+              <div class="book b1"><b>Physics</b><small>used now</small></div>
+              <div class="book b2"><b>Maths</b><small>5 min ago</small></div>
+              <div class="book b3"><b>History</b><small>1 hour ago</small></div>
+              <div class="book b4"><b>Chemistry</b><small>3 days ago</small></div>
+            </div>
+            <div class="desk-caption"><span>used just now</span><span style="color:var(--evict)">not touched for 3 days → goes back</span></div>
+            <p style="margin-top:14px">The book you haven't opened for the longest time is the one you probably won't need next. That is exactly the LRU rule.</p>
+          </div>
+
+          <div class="card">
+            <h3>Why caching matters in computers</h3>
+            <p class="muted small" style="margin-bottom:14px">Rough orders of magnitude for getting the same data from different places (log scale):</p>
+            <div class="ladder">
+              <div class="ladder-row"><strong>CPU cache</strong><div class="bar"><i style="width:5%"></i><span style="left:8%">~1 ns</span></div></div>
+              <div class="ladder-row"><strong>RAM</strong><div class="bar"><i style="width:25%"></i><span style="left:28%">~100 ns</span></div></div>
+              <div class="ladder-row"><strong>SSD</strong><div class="bar"><i style="width:62%"></i><span style="left:65%">~100 µs</span></div></div>
+              <div class="ladder-row"><strong>Network</strong><div class="bar"><i style="width:94%"></i><span style="left:auto; right:12%; color:#fff">~10–100 ms</span></div></div>
+            </div>
+            <div class="callout"><strong>The real problem:</strong> keep the <em>most useful</em> items in a fixed-size store, and do every lookup and every eviction in <strong>constant time</strong>, because a cache that is slow defeats its own purpose.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. HOW IT WORKS: THE IDEA -->
+    <section class="slide" data-title="2 · How it works">
+      <div class="inner">
+        <div class="kicker">02 — How it works · the idea</div>
+        <h2>Keep items in order of <em>recency</em></h2>
+        <p class="lead">Picture the cache as a line of boxes. The front is the most recently used item, the back is the least recently used one. Only two operations exist:</p>
+
+        <div class="grid-2" style="align-items:center">
+          <div class="rule-list">
+            <div class="rule"><div class="num">get</div><div><h3>get(key) — read an item</h3><p>If the key is in the cache it is a <span class="pill hit">HIT</span>: return the value and <strong>move it to the front</strong>, because it was just used. If not, it is a <span class="pill miss">MISS</span>.</p></div></div>
+            <div class="rule"><div class="num">put</div><div><h3>put(key, value) — store an item</h3><p>Insert it at the <strong>front</strong>. If the cache is now over capacity, remove the item at the <strong>back</strong>: an <span class="pill evict">EVICTION</span>.</p></div></div>
+            <div class="rule"><div class="num">?</div><div><h3>Why does this guess work?</h3><p><strong>Temporal locality</strong>: data used recently is likely to be used again soon (the page you just opened, the function you just called).</p></div></div>
+          </div>
+
+          <figure class="figure" style="margin:0">
+            <svg viewBox="0 0 520 250" role="img" aria-labelledby="ideaT">
+              <title id="ideaT">Cache as a row of boxes ordered from most recent to least recent; a new item enters at the front and the last one is evicted</title>
+              <defs>
+                <marker id="arA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e23a78"/></marker>
+                <marker id="arR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c4202f"/></marker>
+              </defs>
+              <text x="70" y="40" font-family="JetBrains Mono, monospace" font-size="12" fill="#e23a78" text-anchor="middle">new / used item</text>
+              <path d="M70,50 L70,92" stroke="#e23a78" stroke-width="2" marker-end="url(#arA)"/>
+              <g font-family="Inter Tight, sans-serif" font-size="30" font-weight="800" text-anchor="middle">
+                <rect x="30" y="100" width="80" height="80" rx="12" fill="#ffe4ec" stroke="#e23a78" stroke-width="2"/>
+                <text x="70" y="151" fill="#e23a78">D</text>
+                <rect x="130" y="100" width="80" height="80" rx="12" fill="#fff" stroke="#ebb3c7" stroke-width="1.5"/>
+                <text x="170" y="151" fill="#3b0f22">A</text>
+                <rect x="230" y="100" width="80" height="80" rx="12" fill="#fff" stroke="#ebb3c7" stroke-width="1.5"/>
+                <text x="270" y="151" fill="#3b0f22">C</text>
+                <rect x="330" y="100" width="80" height="80" rx="12" fill="#ffe1e4" stroke="#c4202f" stroke-width="2" stroke-dasharray="6 4"/>
+                <text x="370" y="151" fill="#c4202f">B</text>
+              </g>
+              <path d="M418,140 L486,140" stroke="#c4202f" stroke-width="2" marker-end="url(#arR)"/>
+              <text x="452" y="128" font-family="JetBrains Mono, monospace" font-size="12" fill="#c4202f" text-anchor="middle">evict</text>
+              <g font-family="JetBrains Mono, monospace" font-size="11" fill="#a9748b">
+                <text x="70" y="206" text-anchor="middle">MRU</text>
+                <text x="370" y="206" text-anchor="middle">LRU</text>
+              </g>
+              <path d="M40,226 L400,226" stroke="#ebb3c7" stroke-width="1.5" marker-end="url(#arA)"/>
+              <text x="220" y="244" font-family="Inter, sans-serif" font-size="12" fill="#a9748b" text-anchor="middle">older → (used longer ago)</text>
+            </svg>
+            <figcaption>Capacity 4. A new item D enters at the front; B, the least recently used, falls out of the back.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. DATA STRUCTURES -->
+    <section class="slide" data-title="2 · How it works">
+      <div class="inner">
+        <div class="kicker">02 — How it works · the data structures</div>
+        <h2>Two structures, each fixing <em>the other's weakness</em></h2>
+        <p class="lead">A list alone is slow to <em>search</em>. A hash map alone has no <em>order</em>. Together they give both: the map finds a node instantly, the doubly linked list moves or removes it instantly.</p>
+
+        <figure class="figure" style="margin:0 0 20px">
+          <svg viewBox="0 0 900 300" role="img" aria-labelledby="dsT" style="max-height:250px">
+            <title id="dsT">Hash map with keys A, B and C, each pointing to its node in a doubly linked list: head, A, C, B, tail</title>
+            <defs>
+              <marker id="ar1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e23a78"/></marker>
+              <marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a9748b"/></marker>
+            </defs>
+
+            <text x="100" y="22" font-family="JetBrains Mono, monospace" font-size="12" fill="#a9748b" text-anchor="middle">HASH MAP (dict)</text>
+            <g font-family="JetBrains Mono, monospace" font-size="15">
+              <rect x="30" y="38" width="140" height="44" rx="8" fill="#ffe4ec" stroke="#f3c9d8"/>
+              <text x="50" y="66" fill="#e23a78" font-weight="700">"A"</text><text x="106" y="66" fill="#a9748b" font-size="12">→ node</text>
+              <rect x="30" y="98" width="140" height="44" rx="8" fill="#ffe4ec" stroke="#f3c9d8"/>
+              <text x="50" y="126" fill="#e23a78" font-weight="700">"B"</text><text x="106" y="126" fill="#a9748b" font-size="12">→ node</text>
+              <rect x="30" y="158" width="140" height="44" rx="8" fill="#ffe4ec" stroke="#f3c9d8"/>
+              <text x="50" y="186" fill="#e23a78" font-weight="700">"C"</text><text x="106" y="186" fill="#a9748b" font-size="12">→ node</text>
+            </g>
+
+            <g fill="none" stroke="#e23a78" stroke-width="1.6" opacity=".75">
+              <path d="M170,60 C300,60 435,90 435,192" marker-end="url(#ar1)"/>
+              <path d="M170,120 C420,110 695,120 695,192" marker-end="url(#ar1)"/>
+              <path d="M170,180 C330,170 565,150 565,192" marker-end="url(#ar1)"/>
+            </g>
+
+            <text x="565" y="22" font-family="JetBrains Mono, monospace" font-size="12" fill="#a9748b" text-anchor="middle">DOUBLY LINKED LIST (order of use)</text>
+            <g font-family="JetBrains Mono, monospace" font-size="11" text-anchor="middle">
+              <rect x="250" y="200" width="80" height="60" rx="10" fill="none" stroke="#ebb3c7" stroke-width="1.5" stroke-dasharray="5 4"/>
+              <text x="290" y="234" fill="#a9748b">HEAD</text>
+              <rect x="780" y="200" width="80" height="60" rx="10" fill="none" stroke="#ebb3c7" stroke-width="1.5" stroke-dasharray="5 4"/>
+              <text x="820" y="234" fill="#a9748b">TAIL</text>
+            </g>
+            <g font-family="Inter Tight, sans-serif" font-size="24" font-weight="800" text-anchor="middle">
+              <rect x="395" y="200" width="80" height="60" rx="10" fill="#fff" stroke="#e23a78" stroke-width="2"/>
+              <text x="435" y="238" fill="#3b0f22">A</text>
+              <rect x="525" y="200" width="80" height="60" rx="10" fill="#fff" stroke="#ebb3c7" stroke-width="1.5"/>
+              <text x="565" y="238" fill="#3b0f22">C</text>
+              <rect x="655" y="200" width="80" height="60" rx="10" fill="#fff" stroke="#c4202f" stroke-width="2" stroke-dasharray="6 4"/>
+              <text x="695" y="238" fill="#3b0f22">B</text>
+            </g>
+            <g stroke="#a9748b" stroke-width="1.5" fill="none">
+              <path d="M332,220 L391,220" marker-end="url(#ar2)"/><path d="M393,242 L334,242" marker-end="url(#ar2)"/>
+              <path d="M477,220 L521,220" marker-end="url(#ar2)"/><path d="M523,242 L479,242" marker-end="url(#ar2)"/>
+              <path d="M607,220 L651,220" marker-end="url(#ar2)"/><path d="M653,242 L609,242" marker-end="url(#ar2)"/>
+              <path d="M737,220 L776,220" marker-end="url(#ar2)"/><path d="M778,242 L739,242" marker-end="url(#ar2)"/>
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="10" fill="#a9748b">
+              <text x="362" y="214" text-anchor="middle">next</text>
+              <text x="362" y="256" text-anchor="middle">prev</text>
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="11" text-anchor="middle">
+              <text x="435" y="284" fill="#e23a78">most recent</text>
+              <text x="695" y="284" fill="#c4202f">least recent</text>
+            </g>
+          </svg>
+        </figure>
+
+        <div class="grid-3">
+          <div class="card"><div class="icon">#</div><h3>Why a hash map?</h3><p>To find a key without scanning. <code>map[key]</code> jumps straight to the node in O(1) on average.</p></div>
+          <div class="card"><div class="icon">⇄</div><h3>Why <em>doubly</em> linked?</h3><p>To unlink a node we must change its neighbour's pointer. With <code>prev</code> we already know the neighbour, so removal is O(1). A singly linked list would need a scan.</p></div>
+          <div class="card"><div class="icon">▢</div><h3>Why HEAD and TAIL?</h3><p>Dummy “sentinel” nodes mean the list is never truly empty, so insert and remove need no special cases. The LRU item is always <code>tail.prev</code>.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. STEP-BY-STEP -->
+    <section class="slide" data-title="3 · Step-by-step example">
+      <div class="inner">
+        <div class="kicker">03 — Step-by-step example</div>
+        <h2>8 requests, capacity 3</h2>
+        <p class="lead">Requests: <code>A B C A D B A E</code>. On a miss the page is loaded and put in the cache. Press <strong>Next step</strong> to follow every change.</p>
+
+        <div class="walk">
+          <div>
+            <div class="seq" id="walkSeq"></div>
+            <div class="chain" id="walkChain"></div>
+            <div class="chain-labels"><span>head → most recent</span><span>least recent ← tail</span></div>
+            <div class="explain" id="walkExplain"></div>
+            <div class="controls">
+              <button class="btn" id="walkPrev">← Previous step</button>
+              <button class="btn dark" id="walkNext">Next step →</button>
+              <button class="btn ghost" id="walkPlay">▶ Play</button>
+              <button class="btn ghost" id="walkReset">Reset</button>
+              <span class="step-count" id="walkCount"></span>
+            </div>
+          </div>
+          <div>
+            <table class="data steps" id="walkTable">
+              <thead><tr><th>#</th><th>Page</th><th>Result</th><th>Evicted</th><th>Cache (MRU → LRU)</th></tr></thead>
+              <tbody></tbody>
+            </table>
+            <p class="small muted" style="margin-top:10px">Totals: <strong>2 hits</strong>, <strong>6 misses</strong>, <strong>3 evictions</strong>, hit rate 25%. Note step 7: A was saved because step 4 refreshed it. FIFO would have evicted it.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. INTERACTIVE -->
+    <section class="slide" data-title="4 · Try it yourself">
+      <div class="inner">
+        <div class="kicker">04 — Interactive · try it yourself</div>
+        <h2>You are the browser. <em>Request some pages.</em></h2>
+        <p class="lead" style="margin-bottom:16px">Click a page or type any name. The hash map and the linked list update together.</p>
+
+        <div class="lab">
+          <div>
+            <div class="lab-panel">
+              <div class="panel-title"><span>Request a page</span><span id="labCapLabel">capacity 4</span></div>
+              <div class="pages" id="labPages"></div>
+              <form class="typed" id="labForm" autocomplete="off">
+                <input id="labInput" maxlength="12" placeholder="…or type any page name, e.g. Wiki" aria-label="Page name">
+                <button class="btn dark" type="submit">Request</button>
+              </form>
+            </div>
+
+            <div class="lab-panel">
+              <div class="banner" id="labBanner">The cache is empty. Every first request will be a miss.</div>
+              <div class="panel-title"><span>Doubly linked list</span><span>head = MRU · tail = LRU</span></div>
+              <div class="chain" id="labChain"></div>
+              <div class="panel-title" style="margin-top:16px"><span>Hash map · key → node</span><span id="labSize">0 / 4</span></div>
+              <div class="map-view" id="labMap"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="lab-panel">
+              <div class="panel-title"><span>Capacity</span></div>
+              <div class="cap-row"><input type="range" id="labCap" min="2" max="6" value="4" aria-label="Cache capacity"><output id="labCapOut">4</output></div>
+              <p class="small muted" style="margin:6px 0 0">Changing capacity clears the cache.</p>
+            </div>
+            <div class="lab-panel">
+              <div class="stats">
+                <div class="stat"><span>Requests</span><strong id="stReq">0</strong></div>
+                <div class="stat hit"><span>Hits</span><strong id="stHit">0</strong></div>
+                <div class="stat miss"><span>Misses</span><strong id="stMiss">0</strong></div>
+                <div class="stat evict"><span>Evictions</span><strong id="stEv">0</strong></div>
+              </div>
+              <div class="rate">
+                <div class="rate-head"><span>Hit rate</span><strong id="stRate">0%</strong></div>
+                <div class="rate-bar"><i id="stRateBar"></i></div>
+              </div>
+              <div class="controls" style="margin-top:14px">
+                <button class="btn" id="labBurst" title="10 random requests, favouring a few popular pages">⚡ 10 random</button>
+                <button class="btn ghost" id="labReset">Reset</button>
+              </div>
+            </div>
+            <div class="lab-panel">
+              <div class="panel-title"><span>History</span></div>
+              <ul class="log" id="labLog"><li class="empty">No requests yet.</li></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. PYTHON CODE -->
+    <section class="slide" data-title="5 · Python code">
+      <div class="inner">
+        <div class="kicker">05 — Python implementation</div>
+        <h2>The code: <code style="font-size:.7em">lru_cache.py</code></h2>
+        <p class="lead" style="margin-bottom:18px">A <code>Node</code> class, an <code>LRUCache</code> class with two private helpers, and a small browser simulation. Use the tabs to see the sample output.</p>
+
+        <div class="code-wrap">
+          <div>
+            <div class="tabs" role="tablist">
+              <button class="tab active" data-tab="codePane" role="tab" aria-selected="true">lru_cache.py</button>
+              <button class="tab" data-tab="outPane" role="tab" aria-selected="false">sample output</button>
+            </div>
+            <pre class="code" id="codePane"></pre>
+            <pre class="code panel-hidden" id="outPane"></pre>
+          </div>
+          <div class="code-notes">
+            <div class="card"><h3>_remove(node)</h3><p>Connects the node's two neighbours to each other. The node “falls out” of the list. 2 pointer writes.</p></div>
+            <div class="card"><h3>_add_front(node)</h3><p>Puts the node between <code>head</code> and the old first node. 4 pointer writes.</p></div>
+            <div class="card"><h3>get = lookup + move</h3><p>A hit is <code>_remove</code> then <code>_add_front</code>: the item becomes the most recent.</p></div>
+            <div class="card"><h3>put when full</h3><p>The victim is always <code>tail.prev</code>. Remove it from the list <em>and</em> from the dict, then insert the new node.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. COMPLEXITY -->
+    <section class="slide" data-title="6 · Complexity">
+      <div class="inner">
+        <div class="kicker">06 — Complexity</div>
+        <h2><em>Constant time</em>, whatever the size</h2>
+        <p class="lead">n = number of items currently in the cache (at most the capacity).</p>
+
+        <div class="grid-2" style="align-items:start">
+          <div>
+            <table class="data big">
+              <thead><tr><th>Operation</th><th>Best</th><th>Average</th><th>Worst</th></tr></thead>
+              <tbody>
+                <tr><td><code>get(key)</code></td><td class="o good">O(1)</td><td class="o good">O(1)</td><td class="o warn">O(n)*</td></tr>
+                <tr><td><code>put(key, value)</code></td><td class="o good">O(1)</td><td class="o good">O(1)</td><td class="o warn">O(n)*</td></tr>
+                <tr><td>evict LRU item</td><td class="o good">O(1)</td><td class="o good">O(1)</td><td class="o good">O(1)</td></tr>
+                <tr><td><strong>Space</strong></td><td class="o" colspan="3">O(capacity) — one dict entry + one node (2 pointers) per item</td></tr>
+              </tbody>
+            </table>
+            <p class="small muted" style="margin-top:10px">* Only if many keys collide in the hash table, so a dict lookup degrades to a scan. With Python's hash function this is extremely rare, so in practice we say O(1).</p>
+          </div>
+
+          <div class="grid-2" style="gap:14px">
+            <div class="card"><h3>Why O(1) lookup?</h3><p>The dict computes <code>hash(key)</code> and jumps to a bucket. It does not look at other items.</p></div>
+            <div class="card"><h3>Why O(1) move?</h3><p>Moving a node rewrites a fixed number of pointers (2 + 4), no matter if the cache has 3 items or 3 million.</p></div>
+            <div class="card"><h3>Why O(1) eviction?</h3><p>The victim's position is known: <code>tail.prev</code>. No search for the “oldest” item.</p></div>
+            <div class="card"><h3>Without the list?</h3><p>With a plain Python list ordered by recency, <code>list.remove(x)</code> and <code>list.insert(0, x)</code> are both O(n).</p></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:20px">
+          <div class="panel-title" style="margin-bottom:0"><span>Steps per cache hit as the cache grows</span><span><span class="pill hit">dict + linked list</span> <span class="pill evict">Python list</span></span></div>
+          <div class="ops-visual" id="opsVisual"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. COMPARISON -->
+    <section class="slide" data-title="7 · Comparison">
+      <div class="inner">
+        <div class="kicker">07 — Comparison with alternatives</div>
+        <h2>Why not just use a list or a queue?</h2>
+        <p class="lead">The same cache behaviour can be built with structures from the course. Only the hash map + doubly linked list is fast for every operation.</p>
+
+        <table class="data big">
+          <thead><tr><th>Built with</th><th>Find key</th><th>Mark as used</th><th>Evict</th><th>True LRU?</th><th>Comment</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Python list</strong> (ordered by recency)</td><td class="o bad">O(n)</td><td class="o bad">O(n)</td><td class="o warn">O(1) pop()</td><td class="yes">Yes</td><td>Simple, but every hit shifts elements.</td></tr>
+            <tr><td><strong>Queue (FIFO)</strong> with <code>deque</code> + set</td><td class="o good">O(1)</td><td class="o muted">—</td><td class="o good">O(1)</td><td class="no">No</td><td>Evicts the <em>oldest inserted</em>, ignores hits. Popular items get thrown out.</td></tr>
+            <tr><td><strong>Hash map + singly linked list</strong></td><td class="o good">O(1)</td><td class="o bad">O(n)</td><td class="o bad">O(n)</td><td class="yes">Yes</td><td>No <code>prev</code> pointer, so unlinking needs a scan for the predecessor.</td></tr>
+            <tr style="background:var(--hit-soft)"><td><strong>Hash map + doubly linked list</strong></td><td class="o good">O(1)</td><td class="o good">O(1)</td><td class="o good">O(1)</td><td class="yes">Yes</td><td>This project. Costs two extra pointers per item.</td></tr>
+            <tr><td><code>collections.OrderedDict</code></td><td class="o good">O(1)</td><td class="o good">O(1)</td><td class="o good">O(1)</td><td class="yes">Yes</td><td>Python's built-in version of the same idea: <code>move_to_end()</code>, <code>popitem(last=False)</code>.</td></tr>
+          </tbody>
+        </table>
+
+        <div class="grid-2" style="margin-top:20px">
+          <div class="card tint"><h3>LRU vs FIFO on our example</h3><p>For <code>A B C A D B A E</code> with capacity 3, FIFO evicts A at step 5 even though A was just used at step 4. LRU keeps it, so A is a hit again at step 7. When a few pages are popular (try ⚡ 10 random), LRU keeps them and FIFO keeps throwing them out.</p></div>
+          <div class="card tint"><h3>Other policies</h3><p><strong>LFU</strong> evicts the least <em>frequently</em> used item; <strong>Random</strong> is cheap but blind. LRU is a strong, simple default when recent use predicts future use.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10. REAL WORLD -->
+    <section class="slide" data-title="7 · Real-world use">
+      <div class="inner">
+        <div class="kicker">07 — Real-world use</div>
+        <h2>Where LRU runs <em>every day</em></h2>
+        <p class="lead">LRU, or a cheaper approximation of it, sits between fast and slow storage almost everywhere.</p>
+
+        <div class="uses">
+          <div class="use"><div class="where">Python</div><h3>functools.lru_cache</h3><p>A decorator that remembers a function's recent results. CPython implements it with a dict and a circular doubly linked list, the same design as here.</p></div>
+          <div class="use"><div class="where">Web browsers</div><h3>Page &amp; image caches</h3><p>Recently visited pages and images are kept so “Back” and repeat visits load instantly; when the cache is full, old entries are removed.</p></div>
+          <div class="use"><div class="where">CDNs</div><h3>Edge servers</h3><p>Servers close to users keep popular files (videos, images). Content nobody has requested lately is evicted to make room.</p></div>
+          <div class="use"><div class="where">Databases</div><h3>Buffer pools</h3><p>MySQL InnoDB keeps disk pages in memory using an LRU list variant; PostgreSQL uses a “clock sweep”, an LRU approximation.</p></div>
+          <div class="use"><div class="where">Key-value stores</div><h3>Redis &amp; Memcached</h3><p>Redis' <code>allkeys-lru</code> policy evicts keys when memory is full, using an approximated LRU. Memcached also evicts with LRU.</p></div>
+          <div class="use"><div class="where">Operating systems</div><h3>Page replacement</h3><p>When RAM is full, the OS must choose a page to swap out. LRU and its approximation, the Clock algorithm, are classic choices.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11. QUIZ -->
+    <section class="slide" data-title="8 · Self-check quiz">
+      <div class="inner">
+        <div class="kicker">08 — Self-check quiz</div>
+        <h2>Check your understanding</h2>
+        <div class="score-bar">
+          <div class="score">Score: <strong id="quizScore">0</strong> / <span id="quizTotal">5</span></div>
+          <button class="btn ghost" id="quizReset">↺ Try again</button>
+        </div>
+        <div class="quiz quiz-card" id="quiz"></div>
+      </div>
+    </section>
+
+    <!-- 12. SOURCES -->
+    <section class="slide" data-title="8 · Sources">
+      <div class="inner">
+        <div class="kicker">08 — Sources</div>
+        <h2>Sources &amp; summary</h2>
+        <div class="grid-2" style="grid-template-columns:1.5fr 1fr; align-items:start">
+          <ol class="sources">
+            <li><div>Goodrich, M. T., Tamassia, R., &amp; Goldwasser, M. H. (2013). <em>Data Structures and Algorithms in Python</em>. Wiley. Ch. 7 (Linked Lists: doubly linked lists, sentinels, move-to-front heuristic) and Ch. 10 (Maps and Hash Tables). <span class="tag-book">course textbook</span></div></li>
+            <li><div>Miller, B. N., &amp; Ranum, D. L. (2011). <em>Problem Solving with Algorithms and Data Structures using Python</em> (2nd ed.). Franklin, Beedle &amp; Associates. Online: <a href="https://runestone.academy/ns/books/published/pythonds/index.html" target="_blank" rel="noopener">Runestone Academy</a>. Linked lists and hashing chapters. <span class="tag-book">course textbook</span></div></li>
+            <li><div>Cormen, T. H., Leiserson, C. E., Rivest, R. L., &amp; Stein, C. (2022). <em>Introduction to Algorithms</em> (4th ed.). MIT Press. Ch. 10 (Elementary Data Structures) and Ch. 11 (Hash Tables).</div></li>
+            <li><div>Silberschatz, A., Galvin, P. B., &amp; Gagne, G. (2018). <em>Operating System Concepts</em> (10th ed.). Wiley. Virtual memory chapter: LRU page replacement.</div></li>
+            <li><div>Python Software Foundation. <em>functools.lru_cache</em> and <em>collections.OrderedDict</em>. <a href="https://docs.python.org/3/library/functools.html#functools.lru_cache" target="_blank" rel="noopener">docs.python.org</a></div></li>
+            <li><div>Redis. <em>Key eviction</em> (LRU and LFU policies). <a href="https://redis.io/docs/latest/develop/reference/eviction/" target="_blank" rel="noopener">redis.io</a></div></li>
+          </ol>
+          <div class="end-card">
+            <div>
+              <h3>Thank you!</h3>
+              <p style="margin-top:6px">Questions about the code or its complexity are welcome.</p>
+            </div>
+            <ul class="takeaways">
+              <li>LRU evicts the item <strong>used longest ago</strong>.</li>
+              <li><strong>Hash map</strong> → find any item in O(1).</li>
+              <li><strong>Doubly linked list</strong> → reorder &amp; evict in O(1).</li>
+              <li>Used in Python, browsers, CDNs, databases, Redis and OS kernels.</li>
+            </ul>
+            <div class="sig">Aydan Bayramova · DSA Research Project #4 · LRU Cache</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="navbar" aria-label="Slide navigation">
+    <button class="nav-btn" id="prevBtn" aria-label="Previous slide">← <span class="lbl">Previous</span></button>
+    <div class="nav-center">
+      <div class="dots" id="dots"></div>
+      <span class="counter" id="counter">1 / 12</span>
+    </div>
+    <button class="nav-btn primary" id="nextBtn" aria-label="Next slide"><span class="lbl">Next</span> →</button>
+  </nav>
+</div>
+
+<!-- Python source displayed on the code slide -->
+<script type="text/plain" id="pySource">"""
+LRU Cache - DSA Research Project #4
+Author: Aydan Bayramova
+
+An LRU (Least Recently Used) cache keeps a fixed number of items.
+When it is full and a new item arrives, it throws away the item that
+was used the longest time ago.
+
+Idea: hash map + doubly linked list
+  * the dict maps   key -> node        (find any item in O(1))
+  * the list keeps nodes ordered by recency:
+        head <-> most recent <-> ... <-> least recent <-> tail
+    moving / removing a node only changes 4 pointers (O(1))
+"""
+
+
 class Node:
     """One cache entry: a key, its value and links to both neighbours."""
 
@@ -18,13 +490,11 @@ class LRUCache:
     def __init__(self, capacity):
         if capacity <= 0:
             raise ValueError("capacity must be positive")
-
         self.capacity = capacity
         self.map = {}
 
         self.head = Node()
         self.tail = Node()
-
         self.head.next = self.tail
         self.tail.prev = self.head
 
@@ -38,7 +508,7 @@ class LRUCache:
         node.next.prev = node.prev
 
     def _add_front(self, node):
-        """Insert a node right after head in O(1)."""
+        """Insert a node right after head (= most recently used) in O(1)."""
         node.prev = self.head
         node.next = self.head.next
         self.head.next.prev = node
@@ -47,21 +517,17 @@ class LRUCache:
     def get(self, key):
         """Return the value for key, or None on a miss."""
         node = self.map.get(key)
-
         if node is None:
             self.misses += 1
             return None
-
         self.hits += 1
         self._remove(node)
         self._add_front(node)
-
         return node.value
 
     def put(self, key, value):
         """Insert or update key. Returns the evicted key, or None."""
         node = self.map.get(key)
-
         if node is not None:
             node.value = value
             self._remove(node)
@@ -69,30 +535,25 @@ class LRUCache:
             return None
 
         evicted = None
-
         if len(self.map) == self.capacity:
             lru = self.tail.prev
             self._remove(lru)
             del self.map[lru.key]
-
             self.evictions += 1
             evicted = lru.key
 
         node = Node(key, value)
         self.map[key] = node
         self._add_front(node)
-
         return evicted
 
     def keys(self):
         """Keys from most recently used to least recently used."""
         result = []
         node = self.head.next
-
         while node is not self.tail:
             result.append(node.key)
             node = node.next
-
         return result
 
     def __len__(self):
@@ -100,13 +561,11 @@ class LRUCache:
 
 
 def request_page(cache, page):
-    """Simulate a browser: look in the cache first."""
+    """Simulate a browser: look in the cache first, 'download' on a miss."""
     if cache.get(page) is not None:
         return "HIT", None
-
     content = "<html>" + page + "</html>"
     evicted = cache.put(page, content)
-
     return "MISS", evicted
 
 
@@ -117,30 +576,37 @@ def main():
     print("Capacity:", cache.capacity)
     print("Requests:", " ".join(requests))
     print()
-
-    print(
-        f"{'step':<5}{'page':<6}{'result':<8}"
-        f"{'evicted':<9}cache (MRU -> LRU)"
-    )
-
+    print(f"{'step':<5}{'page':<6}{'result':<8}{'evicted':<9}cache (MRU -> LRU)")
     for step, page in enumerate(requests, start=1):
         result, evicted = request_page(cache, page)
-
-        print(
-            f"{step:<5}{page:<6}{result:<8}"
-            f"{evicted or '-':<9}{cache.keys()}"
-        )
+        print(f"{step:<5}{page:<6}{result:<8}{evicted or '-':<9}{cache.keys()}")
 
     total = cache.hits + cache.misses
-
     print()
-    print(
-        f"hits={cache.hits}  misses={cache.misses}  "
-        f"evictions={cache.evictions}  "
-        f"hit rate={cache.hits / total:.0%}"
-    )
+    print(f"hits={cache.hits}  misses={cache.misses}  "
+          f"evictions={cache.evictions}  hit rate={cache.hits / total:.0%}")
 
 
 if __name__ == "__main__":
     main()
 </script>
+
+<script type="text/plain" id="pyOutput">$ python3 lru_cache.py
+Capacity: 3
+Requests: A B C A D B A E
+
+step page  result  evicted  cache (MRU -> LRU)
+1    A     MISS    -        ['A']
+2    B     MISS    -        ['B', 'A']
+3    C     MISS    -        ['C', 'B', 'A']
+4    A     HIT     -        ['A', 'C', 'B']
+5    D     MISS    B        ['D', 'A', 'C']
+6    B     MISS    C        ['B', 'D', 'A']
+7    A     HIT     -        ['A', 'B', 'D']
+8    E     MISS    D        ['E', 'A', 'B']
+
+hits=2  misses=6  evictions=3  hit rate=25%</script>
+
+<script src="script.js?v=3"></script>
+</body>
+</html>
