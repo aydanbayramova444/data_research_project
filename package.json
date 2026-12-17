@@ -1,1 +1,8 @@
-{"name":"lru-cache","main":"index.js","author":"Isaac Z. Schlueter <i@izs.me>","license":"ISC"}
+
+{
+  "name": "data-research-project",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LRU Cache Data Structures and Algorithms Research Project"
+}
+
